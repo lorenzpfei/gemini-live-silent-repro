@@ -1,0 +1,11 @@
+{
+  "name": "gemini-live-silent-repro",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "repro": "node repro.mjs"
+  },
+  "dependencies": {
+    "@google/genai": "2.27.0"
+  }
+}
