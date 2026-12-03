@@ -51,4 +51,4 @@ Without the "briefly acknowledge the previous answer" instruction (3 runs each):
 - `gemini-4-live`: 1 of 3 runs affected
 - `gemini-3.8-live`: 0 of 3 runs affected
 
-Forum thread: <forum thread URL>
+Forum thread: https://discuss.ai.google.dev/t/gemini-4-live-keeps-generating-after-silent-toolresponse-repeating-or-self-answering/208817
