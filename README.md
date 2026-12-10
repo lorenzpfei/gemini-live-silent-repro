@@ -25,6 +25,7 @@ User input is simulated with text: after each agent turn that contains speech an
 - `--model=gemini-4-live` (default) or `--model=gemini-3.8-live`
 - `--runs=3` (default)
 - `--seconds=90` (default, length of each run)
+- `--scheduling=nested|top|deferred`: Where and when `scheduling` is sent (`nested`, default: original buggy placement inside `response`; `top`: top-level `SILENT` sent immediately; `deferred`: holds the response until `turnComplete` and sends top-level `SILENT` after speech or `WHEN_IDLE` after a tool-only turn).
 - `--blocking`: declares the function with `behavior: BLOCKING` and responds without `scheduling`, for comparison
 
 ## Example output
@@ -52,3 +53,17 @@ Without the "briefly acknowledge the previous answer" instruction (3 runs each):
 - `gemini-3.8-live`: 0 of 3 runs affected
 
 Forum thread: https://discuss.ai.google.dev/t/gemini-4-live-keeps-generating-after-silent-toolresponse-repeating-or-self-answering/208817
+
+## Resolution
+
+The extra unprompted turns were caused by client-side placement of `scheduling`, not a model bug. The script previously nested `scheduling: "SILENT"` inside `FunctionResponse.response`, where the API ignores it and defaults to `WHEN_IDLE`. `scheduling` belongs at the top level of `FunctionResponse`, alongside `id`, `name`, and `response`.
+
+Moving `scheduling: "SILENT"` to the top level alone is not enough when sent immediately. Because the model calls `mark_question` before its first spoken question, an immediate `SILENT` response suppresses that question as well. Holding the function response until `turnComplete` and then sending top-level `SILENT` if the turn produced speech, or top-level `WHEN_IDLE` if it ended with only a tool call, prevents the extra turns without suppressing speech.
+
+Results on 2026-12-10 (5 runs of 90 seconds per model and variant):
+
+| Variant | `gemini-4-live` | `gemini-3.8-live` | Outcome |
+| --- | --- | --- | --- |
+| `nested` | 3 of 5 with unprompted turns | 5 of 5 with unprompted turns | Original placement inside `response` |
+| `top` | 0 of 5 with unprompted turns | 0 of 5 with unprompted turns | Agent never speaks; 0 user replies in every run |
+| `deferred` | 0 of 5 with unprompted turns | 0 of 5 with unprompted turns | Every question asked and awaited; 5 user replies in all 10 runs |

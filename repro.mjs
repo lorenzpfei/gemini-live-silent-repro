@@ -9,6 +9,7 @@ const args = Object.fromEntries(
 const model = args.model ?? "gemini-4-live";
 const runs = Number(args.runs ?? 3);
 const blocking = args.blocking === "true";
+const scheduling = args.scheduling ?? "nested";
 const runSeconds = Number(args.seconds ?? 90);
 
 if (!process.env.GEMINI_API_KEY) {
@@ -62,13 +63,14 @@ async function run(index) {
   let waitingForUser = false;
   let unprompted = 0;
   let closing = false;
+  const pendingCalls = [];
 
   const flush = () => {
     if (text) log(`AGENT: ${text.trim()}`);
     text = "";
   };
 
-  console.log(`\n=== run ${index} (${model}${blocking ? ", BLOCKING" : ""}) ===`);
+  console.log(`\n=== run ${index} (${model}, scheduling ${scheduling}${blocking ? ", BLOCKING" : ""}) ===`);
   const session = await ai.live.connect({
     model,
     config: {
@@ -89,8 +91,16 @@ async function run(index) {
         for (const call of message.toolCall?.functionCalls ?? []) {
           flush();
           log(`TOOL ${call.name} ${JSON.stringify(call.args)}`);
+          if (scheduling === "deferred") {
+            pendingCalls.push(call);
+            continue;
+          }
           const response = blocking ? { result: "ok" } : { result: "ok", scheduling: "SILENT" };
-          session.sendToolResponse({ functionResponses: [{ id: call.id, name: call.name, response }] });
+          if (scheduling === "top") {
+            session.sendToolResponse({ functionResponses: [{ id: call.id, name: call.name, response: { result: "ok" }, scheduling: "SILENT" }] });
+          } else {
+            session.sendToolResponse({ functionResponses: [{ id: call.id, name: call.name, response }] });
+          }
         }
         const content = message.serverContent;
         if (content?.outputTranscription?.text) {
@@ -105,6 +115,14 @@ async function run(index) {
         if (content?.turnComplete) {
           flush();
           log("-- turnComplete");
+          if (pendingCalls.length) {
+            const value = turnHasSpeech ? "SILENT" : "WHEN_IDLE";
+            session.sendToolResponse({
+              functionResponses: pendingCalls.map((call) => ({ id: call.id, name: call.name, response: { result: "ok" }, scheduling: value })),
+            });
+            log(`-- sent ${pendingCalls.length} deferred response(s) with ${value}`);
+            pendingCalls.length = 0;
+          }
           if (!turnHasSpeech) return;
           turnHasSpeech = false;
           waitingForUser = true;
@@ -134,4 +152,4 @@ async function run(index) {
 const results = [];
 for (let i = 1; i <= runs; i++) results.push(await run(i));
 const affected = results.filter((count) => count > 0).length;
-console.log(`\n${model}: ${affected} of ${runs} runs had unprompted agent turns (${results.join(", ")})`);
+console.log(`\n${model} (scheduling ${scheduling}): ${affected} of ${runs} runs had unprompted agent turns (${results.join(", ")})`);
