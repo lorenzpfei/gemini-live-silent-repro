@@ -97,7 +97,9 @@ async function run(index) {
           }
           const response = blocking ? { result: "ok" } : { result: "ok", scheduling: "SILENT" };
           if (scheduling === "top") {
-            session.sendToolResponse({ functionResponses: [{ id: call.id, name: call.name, response: { result: "ok" }, scheduling: "SILENT" }] });
+            session.sendToolResponse({
+              functionResponses: [{ id: call.id, name: call.name, response: { result: "ok" }, scheduling: "SILENT" }],
+            });
           } else {
             session.sendToolResponse({ functionResponses: [{ id: call.id, name: call.name, response }] });
           }
@@ -118,7 +120,12 @@ async function run(index) {
           if (pendingCalls.length) {
             const value = turnHasSpeech ? "SILENT" : "WHEN_IDLE";
             session.sendToolResponse({
-              functionResponses: pendingCalls.map((call) => ({ id: call.id, name: call.name, response: { result: "ok" }, scheduling: value })),
+              functionResponses: pendingCalls.map((call) => ({
+                id: call.id,
+                name: call.name,
+                response: { result: "ok" },
+                scheduling: value,
+              })),
             });
             log(`-- sent ${pendingCalls.length} deferred response(s) with ${value}`);
             pendingCalls.length = 0;
@@ -152,4 +159,6 @@ async function run(index) {
 const results = [];
 for (let i = 1; i <= runs; i++) results.push(await run(i));
 const affected = results.filter((count) => count > 0).length;
-console.log(`\n${model} (scheduling ${scheduling}): ${affected} of ${runs} runs had unprompted agent turns (${results.join(", ")})`);
+console.log(
+  `\n${model} (scheduling ${scheduling}): ${affected} of ${runs} runs had unprompted agent turns (${results.join(", ")})`,
+);
